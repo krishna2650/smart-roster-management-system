@@ -107,7 +107,7 @@ const Brands = () => {
 
   return (
     <div>
-      <div className="d-flex justify-content-between align-items-center mb-4">
+      <div className="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-4">
         <div>
           <h2 style={{ fontSize: '1.3rem', fontWeight: 700, margin: 0, color: '#0f172a' }}>
             Brand & Client Accounts

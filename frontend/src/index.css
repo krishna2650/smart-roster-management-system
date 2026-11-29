@@ -19,6 +19,11 @@
   --font-display: 'Poppins', -apple-system, BlinkMacSystemFont, sans-serif;
 }
 
+html, body {
+  overflow-x: hidden;
+  max-width: 100%;
+}
+
 body {
   font-family: var(--font-body);
   background-color: var(--bg-main);
@@ -26,6 +31,7 @@ body {
   margin: 0;
   padding: 0;
   -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
   letter-spacing: -0.011em;
 }
 
@@ -55,6 +61,8 @@ h1, h2, h3, h4, h5, h6, .brand-title, .stat-number {
 .app-container {
   display: flex;
   min-height: 100vh;
+  max-width: 100vw;
+  overflow-x: hidden;
 }
 
 .main-content {
@@ -63,12 +71,16 @@ h1, h2, h3, h4, h5, h6, .brand-title, .stat-number {
   display: flex;
   flex-direction: column;
   min-height: 100vh;
+  min-width: 0;
+  max-width: 100%;
   background-color: var(--bg-main);
 }
 
 .page-body {
   padding: 1.75rem 2rem;
   flex: 1;
+  min-width: 0;
+  max-width: 100%;
 }
 
 /* Sidebar */
@@ -379,11 +391,19 @@ h1, h2, h3, h4, h5, h6, .brand-title, .stat-number {
   }
 
   .top-navbar {
-    padding: 0.75rem 1rem !important;
+    padding: 0.65rem 0.9rem !important;
+    height: auto !important;
+    min-height: 58px;
+    gap: 0.5rem;
   }
 
   .page-body {
     padding: 1rem 0.85rem !important;
+  }
+
+  /* Touch-friendly responsive tables */
+  .table-responsive {
+    -webkit-overflow-scrolling: touch;
   }
 
   /* Roster Table Mobile Horizontal Scroll */
@@ -391,18 +411,32 @@ h1, h2, h3, h4, h5, h6, .brand-title, .stat-number {
     -webkit-overflow-scrolling: touch;
     border-radius: 6px;
     margin-bottom: 1rem;
+    max-height: 62dvh !important;
   }
 
   .roster-table th,
   .roster-table td {
-    padding: 4px 2px !important;
-    min-width: 32px !important;
+    padding: 5px 3px !important;
+    min-width: 34px !important;
   }
 
   .roster-table .sticky-col {
-    min-width: 130px !important;
-    max-width: 140px !important;
-    font-size: 0.75rem !important;
+    min-width: 122px !important;
+    max-width: 132px !important;
+    font-size: 0.74rem !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+  }
+
+  .roster-table .sticky-col div {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .badge-status {
+    min-width: 30px;
+    height: 24px;
+    font-size: 0.72rem;
   }
 
   /* Dashboard mobile adjustments */
@@ -410,22 +444,64 @@ h1, h2, h3, h4, h5, h6, .brand-title, .stat-number {
     padding: 1rem !important;
   }
 
-  /* Chatbot mobile position */
+  /* Keep vertical dividers clean when flex wraps */
+  .vr {
+    display: none;
+  }
+
+  /* Chatbot mobile drawer & button */
   .chatbot-window {
-    width: calc(100vw - 32px) !important;
+    width: calc(100vw - 24px) !important;
+    left: 12px !important;
+    right: 12px !important;
+    bottom: 16px !important;
+    height: calc(100dvh - 80px) !important;
+    max-height: 600px !important;
+  }
+
+  .chatbot-launcher {
+    bottom: 16px !important;
     right: 16px !important;
-    bottom: 80px !important;
-    max-height: 80vh !important;
+    height: 44px !important;
+    padding: 0 14px !important;
+  }
+}
+
+@media (max-width: 767.98px) {
+  /* Prevent mobile Safari auto-zoom when tapping form controls */
+  input.form-control,
+  select.form-select,
+  textarea.form-control {
+    font-size: 16px !important;
+  }
+
+  /* Keep modals scrollable inside mobile viewports */
+  .modal-dialog {
+    margin: 0.5rem auto !important;
+    max-width: calc(100vw - 1rem) !important;
+  }
+
+  .modal-content {
+    max-height: calc(100dvh - 1rem);
+  }
+
+  .modal-body {
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
   }
 }
 
 @media (max-width: 575.98px) {
   .page-body {
-    padding: 0.75rem 0.5rem !important;
+    padding: 0.75rem 0.65rem !important;
   }
 
   .top-navbar h1 {
-    font-size: 0.92rem !important;
+    font-size: 0.9rem !important;
+  }
+
+  .dashboard-card {
+    padding: 0.9rem 0.85rem !important;
   }
 }
 

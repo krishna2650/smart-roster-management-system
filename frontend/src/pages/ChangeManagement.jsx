@@ -186,7 +186,7 @@ const ChangeManagement = () => {
 
   return (
     <div>
-      <div className="d-flex justify-content-between align-items-center mb-4">
+      <div className="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-4">
         <div>
           <h2 style={{ fontSize: '1.3rem', fontWeight: 800, margin: 0, color: '#0f172a' }}>
             Change Management & Backup Reassignment Workflow
@@ -203,27 +203,27 @@ const ChangeManagement = () => {
       {/* Stepper Wizard Indicator */}
       <div className="card border-0 shadow-sm p-3 mb-4 bg-white">
         <div className="row text-center g-2" style={{ fontSize: '0.8rem' }}>
-          <div className="col">
+          <div className="col-6 col-sm-4 col-md">
             <div className={`p-2 rounded ${currentStep >= 1 ? 'bg-primary text-white fw-bold' : 'bg-light text-muted'}`}>
               1. Initial Roster
             </div>
           </div>
-          <div className="col">
+          <div className="col-6 col-sm-4 col-md">
             <div className={`p-2 rounded ${currentStep >= 2 ? 'bg-primary text-white fw-bold' : 'bg-light text-muted'}`}>
               2. Leave Request
             </div>
           </div>
-          <div className="col">
+          <div className="col-6 col-sm-4 col-md">
             <div className={`p-2 rounded ${currentStep >= 3 ? 'bg-primary text-white fw-bold' : 'bg-light text-muted'}`}>
               3. Gap Detection
             </div>
           </div>
-          <div className="col">
+          <div className="col-6 col-sm-6 col-md">
             <div className={`p-2 rounded ${currentStep >= 4 ? 'bg-primary text-white fw-bold' : 'bg-light text-muted'}`}>
               4. Backup Ranking
             </div>
           </div>
-          <div className="col">
+          <div className="col-12 col-sm-6 col-md">
             <div className={`p-2 rounded ${currentStep >= 5 ? 'bg-success text-white fw-bold' : 'bg-light text-muted'}`}>
               5. Revalidation
             </div>
@@ -302,7 +302,7 @@ const ChangeManagement = () => {
                 {backups.map(cand => (
                   <label
                     key={cand.employee_id}
-                    className={`list-group-item list-group-item-action d-flex justify-content-between align-items-center ${
+                    className={`list-group-item list-group-item-action d-flex flex-wrap gap-2 justify-content-between align-items-center ${
                       selectedBackup?.employee_id === cand.employee_id ? 'active' : ''
                     }`}
                     style={{ cursor: 'pointer' }}

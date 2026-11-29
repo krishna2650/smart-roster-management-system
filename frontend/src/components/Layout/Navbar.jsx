@@ -75,23 +75,23 @@ const Navbar = ({ onToggleMobileSidebar }) => {
 
   return (
     <header className="top-navbar">
-      <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', minWidth: 0, flex: 1 }}>
         {onToggleMobileSidebar && (
           <button
             type="button"
-            className="btn btn-sm btn-light border d-lg-none p-1"
+            className="btn btn-sm btn-light border d-lg-none p-1.5 flex-shrink-0"
             onClick={onToggleMobileSidebar}
             aria-label="Toggle navigation drawer"
           >
             <Menu size={18} />
           </button>
         )}
-        <h1 style={{ fontSize: '1.05rem', fontWeight: 700, margin: 0, color: '#0f172a' }} className="text-truncate">
+        <h1 style={{ fontSize: '1.05rem', fontWeight: 700, margin: 0, color: '#0f172a', minWidth: 0 }} className="text-truncate">
           {getPageTitle(location.pathname)}
         </h1>
       </div>
 
-      <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexShrink: 0 }}>
         {/* Dynamic Live Date Badge */}
         <div
           className="d-none d-sm-flex align-items-center gap-1"
@@ -124,12 +124,13 @@ const Navbar = ({ onToggleMobileSidebar }) => {
           {criticalConflicts > 0 ? (
             <>
               <AlertTriangle size={14} />
-              <span>{criticalConflicts} Critical Gaps</span>
+              <span className="d-none d-sm-inline">{criticalConflicts} Critical Gaps</span>
+              <span className="d-sm-none">{criticalConflicts}</span>
             </>
           ) : (
             <>
               <CheckCircle size={14} />
-              <span>Coverage Healthy</span>
+              <span className="d-none d-sm-inline">Coverage Healthy</span>
             </>
           )}
         </Link>
@@ -140,9 +141,10 @@ const Navbar = ({ onToggleMobileSidebar }) => {
             className="btn btn-light d-flex align-items-center gap-2"
             type="button"
             data-bs-toggle="dropdown"
+            aria-label="Account and role menu"
             style={{
               border: '1px solid #e2e8f0',
-              padding: '0.35rem 0.75rem',
+              padding: '0.35rem 0.55rem',
               borderRadius: '8px',
               fontSize: '0.85rem'
             }}
@@ -151,11 +153,11 @@ const Navbar = ({ onToggleMobileSidebar }) => {
               width: '28px', height: '28px', borderRadius: '50%',
               backgroundColor: '#1e3a8a', color: '#fff',
               display: 'flex', alignItems: 'center', justifyContent: 'center',
-              fontSize: '0.75rem', fontWeight: 'bold'
+              fontSize: '0.75rem', fontWeight: 'bold', flexShrink: 0
             }}>
               {user ? user.full_name?.charAt(0) : 'U'}
             </div>
-            <div style={{ textAlign: 'left', lineHeight: 1.2 }}>
+            <div className="d-none d-md-block" style={{ textAlign: 'left', lineHeight: 1.2 }}>
               <div style={{ fontWeight: 600, fontSize: '0.8rem', color: '#0f172a' }}>
                 {user ? user.full_name : 'Operations Manager'}
               </div>

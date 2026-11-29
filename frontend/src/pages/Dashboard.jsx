@@ -176,10 +176,10 @@ const Dashboard = () => {
   return (
     <div>
       {/* Top Banner with Quick Actions */}
-      <div className="d-flex flex-wrap justify-content-between align-items-center mb-4 pb-2 border-bottom">
-        <div>
-          <div className="d-flex align-items-center gap-2">
-            <h2 style={{ fontSize: '1.4rem', fontWeight: 800, margin: 0, color: '#0f172a' }}>
+      <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4 pb-2 border-bottom">
+        <div style={{ minWidth: 0 }}>
+          <div className="d-flex flex-wrap align-items-center gap-2">
+            <h2 style={{ fontSize: '1.35rem', fontWeight: 800, margin: 0, color: '#0f172a' }}>
               Enterprise Workforce & Operations Pulse
             </h2>
             <span
@@ -196,16 +196,16 @@ const Dashboard = () => {
               LIVE 24/7 • {currentTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
             </span>
           </div>
-          <p className="text-muted mb-0" style={{ fontSize: '0.85rem' }}>
+          <p className="text-muted mb-0 mt-1" style={{ fontSize: '0.84rem' }}>
             Real-time telemetry across 30+ specialists, dedicated brand managers, and 4 operational pods • <span className="fw-semibold text-dark">{currentTime.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' })}</span>
           </p>
         </div>
-        <div className="d-flex flex-wrap gap-2 align-items-center mt-2 mt-md-0">
-          <div className="d-flex align-items-center gap-1.5 bg-white border rounded px-2 py-1 shadow-xs">
-            <span className="text-muted fw-bold" style={{ fontSize: '0.75rem', textTransform: 'uppercase' }}>Month Scope:</span>
+        <div className="d-flex flex-wrap gap-2 align-items-center mt-2 mt-md-0" style={{ maxWidth: '100%' }}>
+          <div className="d-flex align-items-center gap-1.5 bg-white border rounded px-2 py-1 shadow-xs" style={{ maxWidth: '100%' }}>
+            <span className="text-muted fw-bold text-nowrap d-none d-sm-inline" style={{ fontSize: '0.75rem', textTransform: 'uppercase' }}>Month Scope:</span>
             <select
               className="form-select form-select-sm border-0 py-0 fw-semibold text-primary"
-              style={{ fontSize: '0.82rem', width: 'auto', cursor: 'pointer', background: 'transparent' }}
+              style={{ fontSize: '0.82rem', width: 'auto', maxWidth: '100%', cursor: 'pointer', background: 'transparent' }}
               value={selectedMonth}
               onChange={(e) => {
                 const newMonth = e.target.value;
@@ -260,7 +260,7 @@ const Dashboard = () => {
 
       {/* Dynamic Status / Alert Banners */}
       {successMsg && (
-        <div className="alert alert-success d-flex align-items-center justify-content-between py-2 mb-3 shadow-xs" role="alert" style={{ fontSize: '0.85rem' }}>
+        <div className="alert alert-success d-flex flex-wrap align-items-center justify-content-between gap-2 py-2 mb-3 shadow-xs" role="alert" style={{ fontSize: '0.85rem' }}>
           <div className="d-flex align-items-center gap-2">
             <CheckCircle size={16} className="text-success flex-shrink-0" />
             <span>{successMsg}</span>
@@ -475,7 +475,7 @@ const Dashboard = () => {
         {/* Pod Distribution Bar Chart */}
         <div className="col-lg-8">
           <div className="dashboard-card h-100">
-            <div className="d-flex justify-content-between align-items-center mb-3">
+            <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
               <div>
                 <h3 style={{ fontSize: '1rem', fontWeight: 700, margin: 0, color: '#0f172a' }}>
                   Specialist Distribution Across Operational Pods
@@ -542,7 +542,7 @@ const Dashboard = () => {
         {/* Brand Coverage List */}
         <div className="col-lg-7">
           <div className="dashboard-card">
-            <div className="d-flex justify-content-between align-items-center mb-3">
+            <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
               <div>
                 <h3 style={{ fontSize: '1rem', fontWeight: 700, margin: 0, color: '#0f172a' }}>
                   Brand Staffing Model & Operating Calendar

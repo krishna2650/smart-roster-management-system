@@ -557,18 +557,18 @@ const RosterManagement = () => {
 
       return (
         <div>
-          <div className="d-flex justify-content-between align-items-center mb-3 p-3 bg-white border rounded">
+          <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 p-3 bg-white border rounded">
             <div>
               <h5 style={{ margin: 0, fontWeight: 700 }}>{selectedEmp?.full_name} ({selectedEmp?.employee_id})</h5>
               <div className="text-muted" style={{ fontSize: '0.78rem' }}>{selectedEmp?.designation} • {selectedEmp?.pod_name}</div>
             </div>
-            <div className="d-flex align-items-center gap-2">
+            <div className="d-flex flex-wrap align-items-center gap-2">
               <span className="text-muted" style={{ fontSize: '0.8rem' }}>Switch Specialist:</span>
               <select
                 className="form-select form-select-sm"
                 value={selectedEmpFilter}
                 onChange={e => setSelectedEmpFilter(e.target.value)}
-                style={{ width: '220px' }}
+                style={{ width: '100%', maxWidth: '240px' }}
               >
                 {employees.map(emp => (
                   <option key={emp._id} value={emp._id}>{emp.full_name} ({emp.employee_id})</option>
@@ -629,8 +629,8 @@ const RosterManagement = () => {
         </div>
 
         {/* Action Controls */}
-        <div className="d-flex gap-2 align-items-center mt-2 mt-md-0">
-          <div className="input-group input-group-sm" style={{ width: '180px' }}>
+        <div className="d-flex flex-wrap gap-2 align-items-center mt-2 mt-md-0">
+          <div className="input-group input-group-sm" style={{ width: '165px', maxWidth: '100%' }}>
             <select
               className="form-select"
               value={selectedMonth}
@@ -720,8 +720,8 @@ const RosterManagement = () => {
       {/* Roster Status & Coverage Card */}
       {rosterData && (
         <div className="card border-0 shadow-sm p-3 mb-3 bg-white">
-          <div className="d-flex flex-wrap justify-content-between align-items-center">
-            <div className="d-flex align-items-center gap-3">
+          <div className="d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div className="d-flex flex-wrap align-items-center gap-2 gap-md-3">
               <span className={`badge ${
                 rosterData.status === 'PUBLISHED' ? 'bg-success' :
                 rosterData.status === 'VALIDATED' ? 'bg-primary' : 'bg-warning text-dark'
@@ -798,7 +798,7 @@ const RosterManagement = () => {
         if (criticalGaps.length === 0) {
           return (
             <div className="card border-0 shadow-sm mb-3 border-start border-success border-4 bg-white">
-              <div className="card-header bg-success-subtle text-success-emphasis py-2 px-3 d-flex justify-content-between align-items-center">
+              <div className="card-header bg-success-subtle text-success-emphasis py-2 px-3 d-flex flex-wrap gap-2 justify-content-between align-items-center">
                 <div className="d-flex align-items-center gap-2">
                   <CheckCircle size={18} className="text-success" />
                   <span className="fw-bold" style={{ fontSize: '0.9rem' }}>
@@ -816,7 +816,7 @@ const RosterManagement = () => {
 
         return (
           <div className="card border-0 shadow-sm mb-3 border-start border-danger border-4 bg-white">
-            <div className="card-header bg-danger-subtle text-danger-emphasis py-2 px-3 d-flex justify-content-between align-items-center">
+            <div className="card-header bg-danger-subtle text-danger-emphasis py-2 px-3 d-flex flex-wrap gap-2 justify-content-between align-items-center">
               <div className="d-flex align-items-center gap-2">
                 <ShieldAlert size={18} className="text-danger" />
                 <span className="fw-bold" style={{ fontSize: '0.9rem' }}>
@@ -926,7 +926,7 @@ const RosterManagement = () => {
               className="form-select form-select-sm"
               value={selectedPodFilter}
               onChange={e => setSelectedPodFilter(e.target.value)}
-              style={{ width: '220px' }}
+              style={{ width: '100%', maxWidth: '220px' }}
             >
               <option value="">All Operational Pods</option>
               {pods.map(p => (
@@ -940,7 +940,7 @@ const RosterManagement = () => {
               className="form-select form-select-sm"
               value={selectedBrandFilter}
               onChange={e => setSelectedBrandFilter(e.target.value)}
-              style={{ width: '220px' }}
+              style={{ width: '100%', maxWidth: '220px' }}
             >
               <option value="">All Brands</option>
               {brands.map(b => (
@@ -1349,7 +1349,7 @@ const RosterManagement = () => {
                 ) : (
                   <div className="list-group">
                     {backupCandidates.map((cand, idx) => (
-                      <div key={cand.employee_id} className="list-group-item d-flex justify-content-between align-items-center p-3">
+                      <div key={cand.employee_id} className="list-group-item d-flex flex-wrap gap-2 justify-content-between align-items-center p-3">
                         <div>
                           <div className="d-flex align-items-center gap-2">
                             <span className="badge bg-primary text-white" style={{ fontSize: '0.72rem' }}>

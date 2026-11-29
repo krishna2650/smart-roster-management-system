@@ -159,6 +159,7 @@ export const Chatbot = () => {
       {/* Floating Launcher Button */}
       {!isOpen && (
         <button
+          className="chatbot-launcher"
           onClick={() => setIsOpen(true)}
           style={{
             position: 'fixed',
@@ -209,6 +210,7 @@ export const Chatbot = () => {
       {/* Floating Chat Modal / Drawer */}
       {isOpen && (
         <div
+          className="chatbot-window"
           style={{
             position: 'fixed',
             bottom: '24px',

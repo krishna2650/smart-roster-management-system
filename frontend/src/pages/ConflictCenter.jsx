@@ -127,7 +127,7 @@ const ConflictCenter = () => {
 
   return (
     <div>
-      <div className="d-flex justify-content-between align-items-center mb-4">
+      <div className="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-4">
         <div>
           <h2 style={{ fontSize: '1.3rem', fontWeight: 800, margin: 0, color: '#0f172a' }}>
             Operational Conflict Detection & Resolution Center
@@ -335,8 +335,8 @@ const ConflictCenter = () => {
           {conflicts.map(c => (
             <div key={c._id} className="col-12">
               <div className={`conflict-card ${c.severity?.toLowerCase()}`}>
-                <div className="d-flex flex-wrap justify-content-between align-items-start mb-2">
-                  <div className="d-flex align-items-center gap-2">
+                <div className="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
+                  <div className="d-flex flex-wrap align-items-center gap-2">
                     <span className={`badge ${
                       c.severity === 'CRITICAL' ? 'bg-danger text-white' :
                       c.severity === 'HIGH' ? 'bg-warning text-dark' : 'bg-primary'
@@ -447,7 +447,7 @@ const ConflictCenter = () => {
                 ) : (
                   <div className="list-group">
                     {backupCandidates.map((cand, idx) => (
-                      <div key={cand.employee_id} className="list-group-item d-flex justify-content-between align-items-center p-3">
+                      <div key={cand.employee_id} className="list-group-item d-flex flex-wrap gap-2 justify-content-between align-items-center p-3">
                         <div>
                           <div className="d-flex align-items-center gap-2">
                             <span className="badge bg-primary text-white" style={{ fontSize: '0.72rem' }}>
