@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import api from '../services/api';
 import {
@@ -74,9 +74,23 @@ const DEFAULT_DASHBOARD_DATA = {
   }
 };
 
+const SUPPORTED_MONTHS = [
+  '2026-11', '2026-12',
+  '2027-01', '2027-02', '2027-03', '2027-04', '2027-05', '2027-06',
+  '2027-07', '2027-08', '2027-09', '2027-10', '2027-11', '2027-12'
+];
+
+const formatLocalDate = (d = new Date()) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+const getInitialMonthScope = (d = new Date()) => {
+  const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  return ym >= '2026-12' && SUPPORTED_MONTHS.includes(ym) ? ym : '2026-12';
+};
+
 const Dashboard = () => {
   const navigate = useNavigate();
-  const [selectedMonth, setSelectedMonth] = useState('2026-12');
+  const [selectedMonth, setSelectedMonth] = useState(() => getInitialMonthScope());
   const [data, setData] = useState(DEFAULT_DASHBOARD_DATA);
   const [loading, setLoading] = useState(false);
   const [generating, setGenerating] = useState(false);
@@ -86,12 +100,13 @@ const Dashboard = () => {
   const [todayModal, setTodayModal] = useState(null);
   const [lastSyncTime, setLastSyncTime] = useState(new Date());
   const [currentTime, setCurrentTime] = useState(new Date());
+  const lastFetchedDateRef = useRef(formatLocalDate());
 
   const fetchStats = async (isBackground = false, targetMonth = selectedMonth) => {
     try {
       if (!isBackground && !data) setLoading(true);
-      const now = new Date();
-      const localDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+      const localDate = formatLocalDate(new Date());
+      lastFetchedDateRef.current = localDate;
       const res = await api.get(`/dashboard/stats?month=${targetMonth}&date=${localDate}`);
       if (res.data) {
         setData(res.data);
@@ -107,20 +122,42 @@ const Dashboard = () => {
 
   useEffect(() => {
     fetchStats(false, selectedMonth);
-    // Live background polling: automatically synchronizes every 15 seconds
+    // Live background polling: synchronizes every 15s + immediately when tab regains focus/visibility
     const intervalId = setInterval(() => {
       fetchStats(true, selectedMonth);
     }, 15000);
-    return () => clearInterval(intervalId);
+    const handleVisibilityOrFocus = () => {
+      if (!document.hidden) {
+        fetchStats(true, selectedMonth);
+      }
+    };
+    window.addEventListener('focus', handleVisibilityOrFocus);
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+    return () => {
+      clearInterval(intervalId);
+      window.removeEventListener('focus', handleVisibilityOrFocus);
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+    };
   }, [selectedMonth]);
 
-  // Real-time ticking seconds clock: ticks continuously every 1 second (1, 2, 3...)
+  // Real-time 1s clock + automatic instant midnight date rollover trigger
   useEffect(() => {
     const clockTimer = setInterval(() => {
-      setCurrentTime(new Date());
+      const now = new Date();
+      setCurrentTime(now);
+      const todayKey = formatLocalDate(now);
+      if (todayKey !== lastFetchedDateRef.current) {
+        lastFetchedDateRef.current = todayKey;
+        const nextMonthScope = getInitialMonthScope(now);
+        if (nextMonthScope !== selectedMonth && now.getDate() === 1) {
+          setSelectedMonth(nextMonthScope);
+        } else {
+          fetchStats(true, selectedMonth);
+        }
+      }
     }, 1000);
     return () => clearInterval(clockTimer);
-  }, []);
+  }, [selectedMonth]);
 
   const handleRefresh = async () => {
     try {
@@ -393,6 +430,24 @@ const Dashboard = () => {
         </div>
       </div>
 
+      {/* Row 2: Daily Workforce Roll-Call Header + Live 4-Card Breakdown */}
+      <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2 px-1">
+        <div className="d-flex flex-wrap align-items-center gap-2" style={{ fontSize: '0.8rem' }}>
+          <CalendarDays size={15} className="text-primary" />
+          <span className="fw-bold text-dark">
+            Daily Roll-Call: {todayDayLabel}{todayDateLabel ? `, ${todayDateLabel}` : ''}
+          </span>
+          {stats.is_today_holiday && (
+            <span className="badge bg-warning-subtle text-warning border border-warning-subtle" style={{ fontSize: '0.7rem' }}>
+              Public Holiday: {stats.today_holiday_name || 'Holiday'}
+            </span>
+          )}
+        </div>
+        <div className="text-muted" style={{ fontSize: '0.74rem' }}>
+          Updates automatically daily at midnight &amp; every 15s • Synced {lastSyncTime ? lastSyncTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : 'Live'}
+        </div>
+      </div>
+
       {/* Row 2: Secondary Status Strip - Live 24/7 Daily Workforce Reconciliation */}
       <div className="row g-3 mb-4">
         <div className="col-md-3 col-6">
@@ -610,9 +665,25 @@ const Dashboard = () => {
                         )}
                       </td>
                       <td>
-                        <span className={`badge ${b.status === 'Covered' ? 'bg-success' : 'bg-danger'}`}>
-                          {b.status}
-                        </span>
+                        <div className="d-flex flex-wrap gap-1 align-items-center">
+                          <span className={`badge ${b.status === 'Covered' ? 'bg-success' : 'bg-danger'}`}>
+                            {b.status}
+                          </span>
+                          {b.today_status && (
+                            <span
+                              className={`badge border ${
+                                b.today_status_tone === 'danger'
+                                  ? 'bg-danger-subtle text-danger border-danger-subtle'
+                                  : b.today_status_tone === 'secondary'
+                                  ? 'bg-light text-secondary border-secondary-subtle'
+                                  : 'bg-primary-subtle text-primary border-primary-subtle'
+                              }`}
+                              style={{ fontSize: '0.68rem' }}
+                            >
+                              {b.today_status}
+                            </span>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ))}

@@ -325,14 +325,30 @@ def get_stats():
             "count": count
         })
 
-    # 7. Chart: Brand-wise coverage & Staffing structure (~80% single-resource verification)
+    # 7. Chart: Brand-wise coverage & Daily Live Operational Status
+    today_gap_brand_ids = set()
+    if today_roster and today_roster.get("entries"):
+        for entry in today_roster["entries"]:
+            if entry.get("date") == today_str and entry.get("status") == "COVERAGE_GAP" and entry.get("brand_id"):
+                today_gap_brand_ids.add(str(entry["brand_id"]))
+
+    working_brand_names_today = set()
+    for w in working_today_list:
+        for bn in (w.get("brand") or "").split(", "):
+            if bn:
+                working_brand_names_today.add(bn)
+
     brand_coverage = []
     assignments = all_primary_assignments
     single_resource_count = 0
     multi_resource_count = 0
+    active_brands_today = 0
+    off_brands_today = 0
 
     for b in brands:
         b_id_str = str(b["_id"])
+        b_name = b["name"]
+        b_cal = b.get("operating_calendar", "MON_SAT_EXCLUDING_HOLIDAYS")
         b_assigns = [a for a in assignments if str(a.get("brand_id")) == b_id_str]
         emp_ids = list(set(str(a.get("employee_id")) for a in b_assigns))
         staff_count = len(emp_ids)
@@ -342,20 +358,52 @@ def get_stats():
         else:
             multi_resource_count += 1
 
+        # Determine brand's live daily operational state on today_date
+        brand_procs = [p for p in processes if str(p.get("brand_id")) == b_id_str]
+        if brand_procs:
+            operates_today = any(
+                is_operating_day(
+                    b_cal if p.get("operating_calendar", "INHERIT_BRAND") == "INHERIT_BRAND" else p.get("operating_calendar"),
+                    today_date,
+                    is_today_holiday,
+                )
+                for p in brand_procs
+            )
+        else:
+            operates_today = is_operating_day(b_cal, today_date, is_today_holiday)
+
+        if not operates_today:
+            off_brands_today += 1
+            today_state = f"Holiday Off ({today_holiday_name})" if is_today_holiday else f"Closed ({day_name})"
+            today_state_tone = "secondary"
+        else:
+            active_brands_today += 1
+            # Check if brand has an unresolved leave/coverage gap today without an active shift covering it
+            all_primary_on_leave = bool(emp_ids) and all(eid in leave_by_emp for eid in emp_ids)
+            has_working_coverage_today = b_name in working_brand_names_today
+            if (b_id_str in today_gap_brand_ids or all_primary_on_leave) and not has_working_coverage_today:
+                today_state = "Leave Gap Today"
+                today_state_tone = "danger"
+            else:
+                today_state = "Active Today"
+                today_state_tone = "success"
+
         assigned_names = [emp_dict[eid]["full_name"] for eid in emp_ids if eid in emp_dict]
         brand_coverage.append({
-            "brand": b["name"][:14],
-            "full_name": b["name"],
-            "operating_calendar": b.get("operating_calendar", ""),
+            "brand": b_name[:14],
+            "full_name": b_name,
+            "operating_calendar": b_cal,
             "staffCount": staff_count,
             "is_single_resource": is_single,
             "staff_type": f"1 Dedicated Specialist ({assigned_names[0]})" if is_single else f"{staff_count} Specialists ({', '.join(assigned_names)})",
-            "status": "Covered" if staff_count >= 1 else "At Risk"
+            "status": "Covered" if staff_count >= 1 else "At Risk",
+            "today_status": today_state,
+            "today_status_tone": today_state_tone
         })
 
     single_resource_percentage = round((single_resource_count / max(1, len(brands))) * 100, 1)
 
-    # 8. Monthly working vs off distribution (from current roster - all 32 accounted for)
+    # 8. Monthly working vs off distribution (all active staff accounted for daily)
     status_distribution = [
         {"name": "Working", "value": working_today, "color": "#1e3a8a"},
         {"name": "Weekly Off", "value": weekly_off_today, "color": "#64748b"},
@@ -363,31 +411,47 @@ def get_stats():
         {"name": "Gaps", "value": critical_conflicts, "color": "#ef4444"}
     ]
 
-    # 9. Recent activity
+    # 9. Dynamic Daily Operational Activity Feed (reflects live date, leaves, holidays & conflicts)
+    if leaves_today_list:
+        leave_names = ", ".join(l["name"] for l in leaves_today_list[:2])
+        more_suffix = f" (+{len(leaves_today_list) - 2} more)" if len(leaves_today_list) > 2 else ""
+        leave_activity_action = "Approved Leave Active Today"
+        leave_activity_time = today_str
+        leave_activity_details = f"{len(leaves_today_list)} specialist(s) on leave today: {leave_names}{more_suffix}"
+    elif upcoming_leaves_list:
+        next_lv = upcoming_leaves_list[0]
+        leave_activity_action = "Upcoming Leave Scheduled"
+        leave_activity_time = "Daily Check"
+        leave_activity_details = f"0 on leave today • Next: {next_lv['name']} ({next_lv['reason']})"
+    else:
+        leave_activity_action = "Full Attendance Eligibility"
+        leave_activity_time = today_str
+        leave_activity_details = f"No approved leaves scheduled for {day_name}, {today_str}"
+
     recent_activity = [
         {
             "id": 1,
-            "action": "Monthly Roster System Active",
-            "time": "Just now",
-            "details": f"Schedule active with {coverage_percentage}% coverage ({critical_conflicts} critical gaps flagged)"
+            "action": f"Daily Roll-Call Sync ({day_name})",
+            "time": today_str,
+            "details": f"{working_today} working, {weekly_off_today} weekly off, {employees_on_leave_today} on leave across {total_employees} active specialists"
         },
         {
             "id": 2,
-            "action": "Leave Request Logged",
-            "time": "2 hours ago",
-            "details": "Rahul Verma approved leave on Dec 15 (Triggered EcoGlow coverage warning)"
+            "action": leave_activity_action,
+            "time": leave_activity_time,
+            "details": leave_activity_details
         },
         {
             "id": 3,
-            "action": "Conflict Evaluated",
-            "time": "3 hours ago",
-            "details": f"Detected {unresolved_conflicts} scheduling conflicts across 12 operational brands"
+            "action": f"Brand Operations ({today_holiday_name if is_today_holiday else day_name})",
+            "time": "Live Today",
+            "details": f"{active_brands_today} of {total_brands} brands operating today; {off_brands_today} on scheduled calendar rest"
         },
         {
             "id": 4,
-            "action": "Operational Pod Update",
-            "time": "Yesterday",
-            "details": "Alpha Pod re-verified 3 dedicated brand allocations"
+            "action": f"Roster Scope {target_year}-{target_month:02d}",
+            "time": f"{coverage_percentage}% SLA",
+            "details": f"Detected {unresolved_conflicts} unresolved conflicts ({critical_conflicts} critical gaps) for selected month"
         }
     ]
 

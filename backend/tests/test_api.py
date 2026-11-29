@@ -90,16 +90,24 @@ class TestApiEndpoints(unittest.TestCase):
             all_ids = working_ids + off_ids + leave_ids
             self.assertEqual(len(all_ids), len(set(all_ids)), f"Overlap detected on {target_date}")
 
-        # Verify Sunday (2026-11-29) has real scheduled weekly offs & different working count than Monday (2026-11-30)
-        sun = self.client.get("/api/dashboard/stats?date=2026-11-29").get_json()["stats"]
-        mon = self.client.get("/api/dashboard/stats?date=2026-11-30").get_json()["stats"]
+        # Verify Sunday (2026-11-29) has real scheduled weekly offs, closed Mon-Sat brands, and daily activity sync
+        sun_payload = self.client.get("/api/dashboard/stats?date=2026-11-29").get_json()
+        sun = sun_payload["stats"]
+        mon_payload = self.client.get("/api/dashboard/stats?date=2026-11-30").get_json()
+        mon = mon_payload["stats"]
         self.assertGreater(sun["weekly_off_today"], 0)
         self.assertGreater(mon["working_today"], sun["working_today"])
+        self.assertEqual(sun_payload["recent_activity"][0]["time"], "2026-11-29")
+        self.assertEqual(mon_payload["recent_activity"][0]["time"], "2026-11-30")
+        self.assertTrue(any(b["today_status"] == "Closed (Sunday)" for b in sun_payload["charts"]["brand_coverage"]))
+        self.assertTrue(all(b["today_status"] == "Active Today" for b in mon_payload["charts"]["brand_coverage"]))
 
-        # Verify Public Holiday (2026-12-25) is detected and reflected in headcount
-        hol = self.client.get("/api/dashboard/stats?date=2026-12-25").get_json()["stats"]
+        # Verify Public Holiday (2026-12-25) is detected and reflected in headcount + brand coverage
+        hol_payload = self.client.get("/api/dashboard/stats?date=2026-12-25").get_json()
+        hol = hol_payload["stats"]
         self.assertTrue(hol["is_today_holiday"])
         self.assertGreater(hol["weekly_off_today"], 0)
+        self.assertTrue(any("Holiday Off" in b["today_status"] for b in hol_payload["charts"]["brand_coverage"]))
 
     def test_leave_creation_and_approval(self):
         # Fetch an employee
