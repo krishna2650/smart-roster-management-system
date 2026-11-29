@@ -630,15 +630,17 @@ const RosterManagement = () => {
 
         {/* Action Controls */}
         <div className="d-flex flex-wrap gap-2 align-items-center mt-2 mt-md-0">
-          <div className="input-group input-group-sm" style={{ width: '165px', maxWidth: '100%' }}>
+          <div className="d-flex align-items-center gap-1" style={{ flexWrap: 'nowrap' }}>
             <select
-              className="form-select"
+              className="form-select form-select-sm"
               value={selectedMonth}
               onChange={e => {
                 setSelectedMonth(parseInt(e.target.value));
                 setHasGenerated(false);
               }}
+              aria-label="Select Month"
               title="Select Month"
+              style={{ width: 'auto', minWidth: '88px', paddingRight: '1.9rem' }}
             >
               {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(m => (
                 <option key={m} value={m}>
@@ -647,13 +649,15 @@ const RosterManagement = () => {
               ))}
             </select>
             <select
-              className="form-select"
+              className="form-select form-select-sm"
               value={selectedYear}
               onChange={e => {
                 setSelectedYear(parseInt(e.target.value));
                 setHasGenerated(false);
               }}
+              aria-label="Select Year"
               title="Select Year"
+              style={{ width: 'auto', minWidth: '98px', paddingRight: '2rem' }}
             >
               <option value="2026">2026</option>
               <option value="2027">2027</option>
@@ -879,40 +883,40 @@ const RosterManagement = () => {
       })()}
 
       {/* View Switcher Tabs & Filters */}
-      <div className="d-flex flex-wrap justify-content-between align-items-center mb-3">
+      <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
         {/* View Tabs */}
-        <div className="btn-group btn-group-sm" role="group">
+        <div className="d-flex flex-wrap gap-1" role="group">
           <button
             type="button"
-            className={`btn ${viewMode === 'company' ? 'btn-primary' : 'btn-outline-secondary'}`}
+            className={`btn btn-sm ${viewMode === 'company' ? 'btn-primary' : 'btn-outline-secondary'}`}
             onClick={() => setViewMode('company')}
           >
             <Building2 size={13} className="me-1" /> Company View
           </button>
           <button
             type="button"
-            className={`btn ${viewMode === 'pod' ? 'btn-primary' : 'btn-outline-secondary'}`}
+            className={`btn btn-sm ${viewMode === 'pod' ? 'btn-primary' : 'btn-outline-secondary'}`}
             onClick={() => setViewMode('pod')}
           >
             <Layers size={13} className="me-1" /> Pod View
           </button>
           <button
             type="button"
-            className={`btn ${viewMode === 'brand' ? 'btn-primary' : 'btn-outline-secondary'}`}
+            className={`btn btn-sm ${viewMode === 'brand' ? 'btn-primary' : 'btn-outline-secondary'}`}
             onClick={() => setViewMode('brand')}
           >
             <Building2 size={13} className="me-1" /> Brand View
           </button>
           <button
             type="button"
-            className={`btn ${viewMode === 'process' ? 'btn-primary' : 'btn-outline-secondary'}`}
+            className={`btn btn-sm ${viewMode === 'process' ? 'btn-primary' : 'btn-outline-secondary'}`}
             onClick={() => setViewMode('process')}
           >
             <GitBranch size={13} className="me-1" /> Process View
           </button>
           <button
             type="button"
-            className={`btn ${viewMode === 'employee' ? 'btn-primary' : 'btn-outline-secondary'}`}
+            className={`btn btn-sm ${viewMode === 'employee' ? 'btn-primary' : 'btn-outline-secondary'}`}
             onClick={() => setViewMode('employee')}
           >
             <User size={13} className="me-1" /> Employee View
