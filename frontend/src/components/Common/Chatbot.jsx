@@ -7,12 +7,12 @@ import {
 } from 'lucide-react';
 
 const SUGGESTIONS = [
-  "What is the roster coverage for June 2026?",
-  "Who manages EcoGlow Skincare?",
-  "Show active conflicts",
-  "Explain the 10 scheduling rules",
-  "How does candidate backup ranking work?",
-  "Who is Rahul Verma?"
+  "What is the roster coverage for December 2026?",
+  "Show conflicts for April 2027",
+  "Who can cover PureSkin on 2026-12-05?",
+  "Who is in Alpha Pod?",
+  "List single-resource brands",
+  "Show fatigue risks for December 2026"
 ];
 
 export const Chatbot = () => {
@@ -21,10 +21,11 @@ export const Chatbot = () => {
   const [messages, setMessages] = useState([
     {
       sender: 'bot',
-      text: "👋 **Hello! I'm your AI Assistant.**\n\nI have real-time access to your live MongoDB database, specialist rosters, brand calendars, and scheduling algorithms. You can ask me anything about your workforce, or click a question below to start!",
+      text: "👋 **Hello! I'm your DataStraw AI Assistant.**\n\nI query live rosters across all months, critical conflicts, relief backup scores, employee profiles, brand calendars, pods, leaves, holidays, fatigue risks, shift swaps, and app guides. Ask me anything!",
       suggestions: SUGGESTIONS
     }
   ]);
+  const [chatContext, setChatContext] = useState({});
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const messagesEndRef = useRef(null);
@@ -50,7 +51,13 @@ export const Chatbot = () => {
     setLoading(true);
 
     try {
-      const res = await api.post('/chat/message', { message: query });
+      const res = await api.post('/chat/message', {
+        message: query,
+        context: chatContext
+      });
+      if (res.data?.context) {
+        setChatContext(res.data.context);
+      }
       setMessages([
         ...newMessages,
         {
@@ -82,10 +89,11 @@ export const Chatbot = () => {
   };
 
   const handleClear = () => {
+    setChatContext({});
     setMessages([
       {
         sender: 'bot',
-        text: "Chat cleared. What workforce question can I answer for you?",
+        text: "Chat cleared. What workforce or roster question can I answer for you?",
         suggestions: SUGGESTIONS
       }
     ]);
@@ -133,7 +141,11 @@ export const Chatbot = () => {
   };
 
   const formatInline = (str) => {
-    return str
+    const escaped = str
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+    return escaped
       // Bold
       .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
       // Code
