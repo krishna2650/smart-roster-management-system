@@ -90,7 +90,9 @@ const Dashboard = () => {
   const fetchStats = async (isBackground = false, targetMonth = selectedMonth) => {
     try {
       if (!isBackground && !data) setLoading(true);
-      const res = await api.get(`/dashboard/stats?month=${targetMonth}`);
+      const now = new Date();
+      const localDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+      const res = await api.get(`/dashboard/stats?month=${targetMonth}&date=${localDate}`);
       if (res.data) {
         setData(res.data);
         setLastSyncTime(new Date());
@@ -172,6 +174,17 @@ const Dashboard = () => {
 
   const stats = data?.stats || {};
   const charts = data?.charts || {};
+  const workingCount = stats.working_today ?? 0;
+  const weeklyOffCount = stats.weekly_off_today ?? 0;
+  const leaveCount = stats.employees_on_leave_today ?? 0;
+  const totalEmployeesCount = stats.total_employees ?? 32;
+  const accountedCount = stats.total_accounted_workforce ?? (workingCount + weeklyOffCount + leaveCount);
+  const accountedPct = totalEmployeesCount > 0 ? Math.round((accountedCount / totalEmployeesCount) * 100) : 100;
+  const todayDayLabel = stats.today_day || data?.today_breakdown?.day_name || new Date().toLocaleDateString('en-US', { weekday: 'long' });
+  const todayDateLabel = stats.today_date || data?.today_breakdown?.date || '';
+  const workingList = data?.today_breakdown?.working || [];
+  const primaryWorkingCount = workingList.filter(w => w.role_type?.includes('Primary')).length;
+  const reliefWorkingCount = workingList.filter(w => !w.role_type?.includes('Primary')).length;
 
   return (
     <div>
@@ -380,7 +393,7 @@ const Dashboard = () => {
         </div>
       </div>
 
-      {/* Row 2: Secondary Status Strip - Full 32-Employee Reconciliation */}
+      {/* Row 2: Secondary Status Strip - Live 24/7 Daily Workforce Reconciliation */}
       <div className="row g-3 mb-4">
         <div className="col-md-3 col-6">
           <div
@@ -388,13 +401,15 @@ const Dashboard = () => {
             style={{ cursor: 'pointer' }}
             onClick={() => setTodayModal({
               title: "Specialists Working Today",
-              subtitle: "24 specialists active: 16 dedicated brand specialists + 8 pod relief associates",
+              subtitle: workingList.length > 0
+                ? `${workingCount} specialists active (${todayDayLabel}${todayDateLabel ? `, ${todayDateLabel}` : ''}): ${primaryWorkingCount} primary brand + ${reliefWorkingCount} pod relief`
+                : `${workingCount} specialists actively on duty (${todayDayLabel})`,
               badge: "W",
               type: "working",
               badgeClass: "bg-primary text-white",
-              list: data?.today_breakdown?.working || []
+              list: workingList
             })}
-            title="Click to view all 24 working specialists"
+            title={`Click to view all ${workingCount} working specialists`}
           >
             <div className="badge bg-primary text-white p-2 rounded">W</div>
             <div>
@@ -402,7 +417,7 @@ const Dashboard = () => {
                 Working Today <span className="badge bg-light text-primary border" style={{ fontSize: '0.65rem' }}>View</span>
               </div>
               <div style={{ fontWeight: 700, fontSize: '1.1rem' }}>
-                {stats.working_today !== undefined ? stats.working_today : 24}
+                {workingCount}
               </div>
             </div>
           </div>
@@ -413,15 +428,17 @@ const Dashboard = () => {
             style={{ cursor: 'pointer' }}
             onClick={() => setTodayModal({
               title: "Specialists on Weekly Off",
-              subtitle: "4 specialists on scheduled staggered weekly rest day (pod rotation)",
+              subtitle: stats.is_today_holiday
+                ? `${weeklyOffCount} specialists off today (${stats.today_holiday_name || 'Public Holiday'})`
+                : `${weeklyOffCount} specialists on scheduled rest (${todayDayLabel}${todayDateLabel ? `, ${todayDateLabel}` : ''})`,
               badge: "WO",
               type: "weekly_off",
               badgeClass: "bg-secondary text-white",
               list: data?.today_breakdown?.weekly_off || [],
               upcomingList: data?.today_breakdown?.sunday_off_list || [],
-              sampleDate: data?.today_breakdown?.sample_rest_date || 'Scheduled Weekly Rest'
+              sampleDate: data?.today_breakdown?.sample_rest_date || todayDayLabel
             })}
-            title="Click to view who is on weekly off today"
+            title={`Click to view ${weeklyOffCount} specialists on weekly off today`}
           >
             <div className="badge bg-secondary text-white p-2 rounded">WO</div>
             <div>
@@ -429,7 +446,7 @@ const Dashboard = () => {
                 Weekly Off Today <span className="badge bg-light text-secondary border" style={{ fontSize: '0.65rem' }}>View</span>
               </div>
               <div style={{ fontWeight: 700, fontSize: '1.1rem' }}>
-                {stats.weekly_off_today !== undefined ? stats.weekly_off_today : 4}
+                {weeklyOffCount}
               </div>
             </div>
           </div>
@@ -440,13 +457,16 @@ const Dashboard = () => {
             style={{ cursor: 'pointer' }}
             onClick={() => setTodayModal({
               title: "Specialists on Approved Leave Today",
-              subtitle: "4 specialists with confirmed vacation, sick leave, or comp-off",
+              subtitle: leaveCount > 0
+                ? `${leaveCount} specialist(s) with approved leave on ${todayDateLabel || 'today'}`
+                : `No active approved leaves scheduled for ${todayDayLabel}${todayDateLabel ? `, ${todayDateLabel}` : ''}`,
               badge: "LV",
               type: "leaves",
               badgeClass: "bg-warning text-dark",
-              list: data?.today_breakdown?.leaves || []
+              list: data?.today_breakdown?.leaves || [],
+              upcomingLeaves: data?.today_breakdown?.upcoming_leaves || []
             })}
-            title="Click to view who is on approved leave today"
+            title={`Click to view approved leaves (${leaveCount} today)`}
           >
             <div className="badge bg-warning text-dark p-2 rounded">LV</div>
             <div>
@@ -454,17 +474,19 @@ const Dashboard = () => {
                 On Approved Leave <span className="badge bg-light text-warning border" style={{ fontSize: '0.65rem' }}>View</span>
               </div>
               <div style={{ fontWeight: 700, fontSize: '1.1rem' }}>
-                {stats.employees_on_leave_today !== undefined ? stats.employees_on_leave_today : 4}
+                {leaveCount}
               </div>
             </div>
           </div>
         </div>
         <div className="col-md-3 col-6">
           <div className="p-3 bg-white border rounded d-flex align-items-center gap-3 shadow-sm">
-            <div className="badge bg-success text-white p-2 rounded">100%</div>
+            <div className="badge bg-success text-white p-2 rounded">{accountedPct}%</div>
             <div>
               <div style={{ fontSize: '0.75rem', color: '#64748b' }}>Headcount Accounted</div>
-              <div style={{ fontWeight: 700, fontSize: '1.1rem' }}>32 / 32 (24+4+4)</div>
+              <div style={{ fontWeight: 700, fontSize: '1.1rem' }}>
+                {accountedCount} / {totalEmployeesCount} ({workingCount}+{weeklyOffCount}+{leaveCount})
+              </div>
             </div>
           </div>
         </div>
@@ -675,32 +697,35 @@ const Dashboard = () => {
               <div className="modal-body p-3" style={{ maxHeight: '380px', overflowY: 'auto' }}>
                 {todayModal.list.length === 0 ? (
                   todayModal.type === 'weekly_off' ? (
+                    <div className="alert alert-info py-2 px-3 mb-0 border-0 bg-light" style={{ fontSize: '0.82rem' }}>
+                      <strong className="text-primary">Today is {todayDayLabel} (Active Operating Day)</strong>
+                      <div className="mt-1 text-muted">
+                        All active non-leave specialists are scheduled to work today. Staggered weekly rest days occur on employees&apos; designated weekly rest days and non-operating client holidays.
+                      </div>
+                    </div>
+                  ) : todayModal.type === 'leaves' ? (
                     <div>
-                      <div className="alert alert-info py-2 px-3 mb-3 border-0 bg-light" style={{ fontSize: '0.8rem' }}>
-                        <strong className="text-primary">Today is {new Date().toLocaleDateString('en-US', { weekday: 'long' })} (Standard Operating Day)</strong>
-                        <div className="mt-1 text-muted">
-                          In accordance with client operating calendars (Monday–Saturday), all support specialists are actively working today. Weekly rest days are scheduled on Sundays.
-                        </div>
+                      <div className="text-center py-3 text-muted small">
+                        No specialists are on approved leave today.
                       </div>
-                      <div className="fw-bold small mb-2 text-dark">
-                        Scheduled Rest Day Batch ({todayModal.sampleDate}):
-                      </div>
-                      <div className="list-group list-group-flush">
-                        {(todayModal.upcomingList || []).map((item, idx) => (
-                          <div key={idx} className="list-group-item d-flex justify-content-between align-items-center px-2 py-2">
-                            <div className="d-flex align-items-center gap-2">
-                              <div className="avatar-circle small bg-light text-dark fw-bold border" style={{ width: '28px', height: '28px', fontSize: '0.75rem', display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '50%' }}>
-                                {item.name ? item.name.charAt(0) : 'S'}
-                              </div>
-                              <div>
-                                <div className="fw-semibold text-dark" style={{ fontSize: '0.85rem' }}>{item.name}</div>
-                                <div className="text-muted" style={{ fontSize: '0.72rem' }}>{item.notes}</div>
-                              </div>
-                            </div>
-                            <span className="badge bg-secondary text-white" style={{ fontSize: '0.7rem' }}>WO</span>
+                      {(todayModal.upcomingLeaves || []).length > 0 && (
+                        <>
+                          <div className="fw-bold small mb-2 text-dark border-top pt-2">
+                            Upcoming Approved Leaves:
                           </div>
-                        ))}
-                      </div>
+                          <div className="list-group list-group-flush">
+                            {todayModal.upcomingLeaves.map((item, idx) => (
+                              <div key={idx} className="list-group-item d-flex justify-content-between align-items-center px-2 py-2">
+                                <div>
+                                  <div className="fw-semibold text-dark" style={{ fontSize: '0.85rem' }}>{item.name}</div>
+                                  <div className="text-muted" style={{ fontSize: '0.72rem' }}>{item.type}: {item.reason}</div>
+                                </div>
+                                <span className="badge bg-light text-dark border" style={{ fontSize: '0.68rem' }}>UPCOMING</span>
+                              </div>
+                            ))}
+                          </div>
+                        </>
+                      )}
                     </div>
                   ) : (
                     <div className="text-center py-4 text-muted small">

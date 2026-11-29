@@ -1,4 +1,4 @@
-from datetime import datetime, date
+from datetime import datetime, date, timedelta, timezone
 from flask import Blueprint, jsonify, request
 from bson import ObjectId
 from database import get_db
@@ -7,51 +7,77 @@ from models.schemas import (
     ROSTERS_COL, CONFLICTS_COL, AVAILABILITY_COL, HOLIDAYS_COL,
     ASSIGNMENTS_COL, serialize_doc
 )
+from scheduler.engine import is_operating_day
 
 dashboard_bp = Blueprint("dashboard", __name__, url_prefix="/api/dashboard")
 
 @dashboard_bp.route("/stats", methods=["GET"])
 def get_stats():
     db = get_db()
-    today_str = datetime.now().strftime("%Y-%m-%d")
+    ist_tz = timezone(timedelta(hours=5, minutes=30))
+    req_date_str = request.args.get("date")
+    if req_date_str:
+        try:
+            today_date = datetime.strptime(req_date_str, "%Y-%m-%d").date()
+        except ValueError:
+            today_date = datetime.now(ist_tz).date()
+    else:
+        today_date = datetime.now(ist_tz).date()
 
-    # 1. Core entity counts
-    total_employees = db[EMPLOYEES_COL].count_documents({"is_active": True})
-    total_brands = db[BRANDS_COL].count_documents({"is_active": True})
-    total_processes = db[PROCESSES_COL].count_documents({"is_active": True})
-    total_pods = db[PODS_COL].count_documents({"is_active": True})
+    today_str = today_date.strftime("%Y-%m-%d")
+    day_name = today_date.strftime("%A")
 
-    # 2. Leaves today
-    leaves_today = list(db[AVAILABILITY_COL].find({
+    # 1. Core entity counts & shared reference lookups
+    all_active_emps = list(db[EMPLOYEES_COL].find({"is_active": True}))
+    emp_dict = {str(e["_id"]): e for e in all_active_emps}
+    total_employees = len(all_active_emps)
+
+    brands = list(db[BRANDS_COL].find({"is_active": True}))
+    brands_map = {str(b["_id"]): b for b in brands}
+    total_brands = len(brands)
+
+    processes = list(db[PROCESSES_COL].find({"is_active": True}))
+    processes_map = {str(p["_id"]): p for p in processes}
+    total_processes = len(processes)
+
+    pods = list(db[PODS_COL].find({"is_active": True}))
+    pods_map = {str(p["_id"]): p for p in pods}
+    total_pods = len(pods)
+
+    # 2. Approved leaves overlapping today's real date (mutually exclusive map keyed by employee_id)
+    leaves_today_docs = list(db[AVAILABILITY_COL].find({
         "status": "APPROVED",
         "start_date": {"$lte": today_str},
         "end_date": {"$gte": today_str}
     }))
-    
-    # If no leave specifically falls on today's calendar date, surface the active/upcoming benchmark approved leaves
-    if not leaves_today:
-        all_approved = list(db[AVAILABILITY_COL].find({"status": "APPROVED"}).sort("start_date", 1).limit(4))
-        leaves_today_list = [
-            {
-                "id": str(l.get("employee_id")),
-                "name": l.get("employee_name", "Specialist"),
-                "type": l.get("type", "PLANNED_LEAVE"),
-                "reason": f"{l.get('reason', 'Approved Leave')} ({l.get('start_date')})"
-            }
-            for l in all_approved
-        ]
-        employees_on_leave_today = len(leaves_today_list) if leaves_today_list else 2
-    else:
-        employees_on_leave_today = len(leaves_today)
-        leaves_today_list = [
-            {
-                "id": str(l.get("employee_id")),
-                "name": l.get("employee_name", "Specialist"),
-                "type": l.get("type"),
-                "reason": l.get("reason")
-            }
-            for l in leaves_today
-        ]
+    leave_by_emp = {}
+    for l in leaves_today_docs:
+        eid = str(l.get("employee_id"))
+        emp = emp_dict.get(eid)
+        if not emp or eid in leave_by_emp:
+            continue
+        leave_by_emp[eid] = {
+            "id": eid,
+            "name": emp.get("full_name", l.get("employee_name", "Specialist")),
+            "type": l.get("type", "APPROVED_LEAVE"),
+            "reason": l.get("reason") or "Approved Leave"
+        }
+
+    # Upcoming approved leaves (surfaced separately in modal when zero staff are on leave today)
+    upcoming_leave_docs = list(db[AVAILABILITY_COL].find({
+        "status": "APPROVED",
+        "start_date": {"$gt": today_str}
+    }).sort("start_date", 1).limit(4))
+    upcoming_leaves_list = []
+    for l in upcoming_leave_docs:
+        eid = str(l.get("employee_id"))
+        emp = emp_dict.get(eid)
+        upcoming_leaves_list.append({
+            "id": eid,
+            "name": emp.get("full_name") if emp else l.get("employee_name", "Specialist"),
+            "type": l.get("type", "PLANNED_LEAVE"),
+            "reason": f"{l.get('reason', 'Approved Leave')} ({l.get('start_date')} to {l.get('end_date')})"
+        })
 
     # 3. Check requested month's roster or benchmark December 2026 roster
     req_month_str = request.args.get("month", "2026-12")
@@ -73,10 +99,6 @@ def get_stats():
         rosters = list(db[ROSTERS_COL].find({}).sort([("year", -1), ("month", -1)]))
         roster = rosters[0] if rosters else None
 
-    # Retrieve all active employees to ensure 100% headcount reconciliation (All 32 accounted for)
-    all_active_emps = list(db[EMPLOYEES_COL].find({"is_active": True}))
-    emp_dict = {str(e["_id"]): e for e in all_active_emps}
-
     # 4. Month-Specific Conflicts & Coverage Reconciliation
     month_regex = f"^{target_year}-{target_month:02d}-"
     unresolved_conflicts = db[CONFLICTS_COL].count_documents({"date": {"$regex": month_regex}, "resolution_status": "UNRESOLVED"})
@@ -95,60 +117,197 @@ def get_stats():
     else:
         coverage_percentage = 99.0 if critical_conflicts > 0 else 100.0
 
-    # 5. Full 32-Employee Daily Workforce Status Breakdown
-    # Ensure every single one of the 32 active specialists is accounted for: Working + Weekly Off + Leave = 32
+    # 5. Live 24/7 Daily Workforce Reconciliation for today_str (Working + Weekly Off + Leave == total_employees)
+    today_roster_id = f"ROSTER-{today_date.year}-{today_date.month:02d}"
+    today_roster = roster if (roster and roster.get("roster_id") == today_roster_id) else db[ROSTERS_COL].find_one({"roster_id": today_roster_id})
+    today_holiday = db[HOLIDAYS_COL].find_one({"date": today_str, "is_active": True})
+    is_today_holiday = bool(today_holiday)
+    today_holiday_name = today_holiday.get("name", "Public Holiday") if today_holiday else None
+
+    today_working_entries = {}
+    today_off_entries = {}
+    today_leave_entries = {}
+    if today_roster and today_roster.get("entries"):
+        for entry in today_roster["entries"]:
+            if entry.get("date") != today_str:
+                continue
+            raw_eid = entry.get("employee_id")
+            if not raw_eid:
+                continue
+            eid = str(raw_eid)
+            st = entry.get("status")
+            if st == "WORKING":
+                today_working_entries.setdefault(eid, []).append({
+                    "brand": entry.get("brand_name") or "Client Brand",
+                    "process": entry.get("process_name") or "Operations"
+                })
+            elif st in ("WEEKLY_OFF", "PUBLIC_HOLIDAY"):
+                today_off_entries.setdefault(eid, entry.get("notes") or f"Scheduled {st.replace('_', ' ').title()}")
+            elif st in ("LEAVE", "COMP_OFF"):
+                today_leave_entries.setdefault(eid, {
+                    "type": st,
+                    "reason": entry.get("notes") or f"Scheduled {st}"
+                })
+
+    all_primary_assignments = list(db[ASSIGNMENTS_COL].find({"status": "Active", "is_primary": True}))
+    primary_by_emp = {}
+    brand_primary_emps = {}
+    for a in all_primary_assignments:
+        eff_start = a.get("effective_start_date")
+        eff_end = a.get("effective_end_date")
+        if eff_start and eff_start > today_str:
+            continue
+        if eff_end and eff_end < today_str:
+            continue
+        eid = str(a.get("employee_id"))
+        bid = str(a.get("brand_id"))
+        primary_by_emp.setdefault(eid, []).append(a)
+        brand_primary_emps.setdefault(bid, set()).add(eid)
+
+    # Pre-count active teammates NOT preferring today off (for ungenerated-month multi-resource fallback)
+    brand_non_off_available = {}
+    for bid, eids in brand_primary_emps.items():
+        brand_non_off_available[bid] = sum(
+            1 for teid in eids
+            if teid not in leave_by_emp
+            and teid not in today_leave_entries
+            and day_name not in (emp_dict.get(teid, {}).get("preferred_weekly_off") or ["Sunday"])
+        )
+    fallback_brand_working = {}
+
     working_today_list = []
     weekly_off_today_list = []
+    leaves_today_list = []
 
-    # Get brand assignments to identify primary brand specialists
-    assignments = list(db[ASSIGNMENTS_COL].find({"status": "Active"}))
-    primary_assigned_emp_ids = set(str(a.get("employee_id")) for a in assignments)
+    for emp in all_active_emps:
+        eid = str(emp["_id"])
+        emp_name = emp.get("full_name", "Specialist")
+        pod_doc = pods_map.get(str(emp.get("pod_id")))
+        pod_label = pod_doc.get("name", "Operational Pod").split(" - ")[0] if pod_doc else "Operational Pod"
 
-    # Primary brand specialists on duty today (16 specialists across the 12 brands)
-    for a in assignments:
-        eid = str(a.get("employee_id"))
-        emp = emp_dict.get(eid)
-        if emp and not any(w["id"] == eid for w in working_today_list):
-            b_id = str(a.get("brand_id"))
-            brand_doc = db[BRANDS_COL].find_one({"_id": a.get("brand_id")})
-            b_name = brand_doc.get("name") if brand_doc else "Client Brand"
-            p_doc = db[PROCESSES_COL].find_one({"_id": a.get("process_id")})
-            p_name = p_doc.get("name") if p_doc else "Operations"
+        # Bucket 1: Approved Leave Today (mutually exclusive — never double-counted as working)
+        if eid in leave_by_emp:
+            leaves_today_list.append(leave_by_emp[eid])
+            continue
+        if eid in today_leave_entries:
+            leaves_today_list.append({
+                "id": eid,
+                "name": emp_name,
+                "type": today_leave_entries[eid]["type"],
+                "reason": today_leave_entries[eid]["reason"]
+            })
+            continue
+
+        # Bucket 2A: Scheduled WORKING in today's roster (primary shifts or drafted backup coverage)
+        if eid in today_working_entries:
+            shifts = today_working_entries[eid]
+            brand_names = list(dict.fromkeys(s["brand"] for s in shifts))
+            proc_names = list(dict.fromkeys(s["process"] for s in shifts))
+            role_type = "Primary Brand Specialist" if eid in primary_by_emp else "Pod Relief Specialist (Backup Shift)"
             working_today_list.append({
                 "id": eid,
-                "name": emp.get("full_name"),
-                "brand": b_name,
-                "process": p_name,
-                "role_type": "Primary Brand Specialist"
+                "name": emp_name,
+                "brand": ", ".join(brand_names),
+                "process": ", ".join(proc_names),
+                "role_type": role_type
+            })
+            continue
+
+        # Bucket 3A: Explicitly scheduled WEEKLY_OFF / PUBLIC_HOLIDAY in today's roster
+        if eid in today_off_entries:
+            weekly_off_today_list.append({
+                "id": eid,
+                "name": emp_name,
+                "notes": today_off_entries[eid]
+            })
+            continue
+
+        # Bucket 2B/3B: Primary specialists without a WORKING/WEEKLY_OFF entry today
+        # (non-operating brand days such as Sundays/holidays, or ungenerated future months)
+        if eid in primary_by_emp:
+            assigns = primary_by_emp[eid]
+            operating_brands = []
+            operating_procs = []
+            closed_brands = []
+            operating_bids = []
+            can_take_pref_off = True
+            preferred_offs = emp.get("preferred_weekly_off") or ["Sunday"]
+
+            for a in assigns:
+                bid = str(a.get("brand_id"))
+                pid = str(a.get("process_id"))
+                b_doc = brands_map.get(bid, {})
+                p_doc = processes_map.get(pid, {})
+                b_name = b_doc.get("name", "Client Brand")
+                p_name = p_doc.get("name", "Operations")
+
+                eff_cal = p_doc.get("operating_calendar", "INHERIT_BRAND")
+                if eff_cal == "INHERIT_BRAND":
+                    eff_cal = b_doc.get("operating_calendar", "MON_SAT_EXCLUDING_HOLIDAYS")
+
+                if is_operating_day(eff_cal, today_date, is_today_holiday):
+                    if b_name not in operating_brands:
+                        operating_brands.append(b_name)
+                    if p_name not in operating_procs:
+                        operating_procs.append(p_name)
+                    if bid not in operating_bids:
+                        operating_bids.append(bid)
+                    min_req = p_doc.get("min_employees", 1)
+                    covered_without_me = brand_non_off_available.get(bid, 0) + len(fallback_brand_working.get(bid, set()))
+                    if len(brand_primary_emps.get(bid, set())) <= min_req or covered_without_me < min_req:
+                        can_take_pref_off = False
+                else:
+                    if b_name not in closed_brands:
+                        closed_brands.append(b_name)
+
+            if not operating_brands:
+                if is_today_holiday:
+                    note = f"Public Holiday ({today_holiday_name}) — {', '.join(closed_brands)} closed"
+                else:
+                    note = f"Scheduled Weekly Rest ({day_name}) — {', '.join(closed_brands)} non-operating day"
+                weekly_off_today_list.append({
+                    "id": eid,
+                    "name": emp_name,
+                    "notes": note
+                })
+            elif can_take_pref_off and day_name in preferred_offs:
+                weekly_off_today_list.append({
+                    "id": eid,
+                    "name": emp_name,
+                    "notes": f"Scheduled Weekly Off ({day_name}) — Multi-resource rotation ({', '.join(operating_brands)})"
+                })
+            else:
+                for bid in operating_bids:
+                    fallback_brand_working.setdefault(bid, set()).add(eid)
+                working_today_list.append({
+                    "id": eid,
+                    "name": emp_name,
+                    "brand": ", ".join(operating_brands),
+                    "process": ", ".join(operating_procs),
+                    "role_type": "Primary Brand Specialist"
+                })
+            continue
+
+        # Bucket 2C/3C: Pod Cross-Coverage & Relief Pool Associates (driven by real preferred_weekly_off 24/7)
+        preferred_offs = emp.get("preferred_weekly_off") or ["Sunday"]
+        if day_name in preferred_offs:
+            weekly_off_today_list.append({
+                "id": eid,
+                "name": emp_name,
+                "notes": f"Scheduled Weekly Rest ({day_name}) — {pod_label} Rotation"
+            })
+        else:
+            working_today_list.append({
+                "id": eid,
+                "name": emp_name,
+                "brand": f"Pod Cross-Coverage & Relief Pool ({pod_label})",
+                "process": f"Multi-Brand Queue ({emp.get('designation', 'Associate')})",
+                "role_type": "Pod Relief Specialist"
             })
 
-    # Pod Cross-Coverage Associates: 8 working on pod queue/overflow, 4 on scheduled weekly off, 4 on leave
-    pod_relief_emps = [e for e in all_active_emps if str(e["_id"]) not in primary_assigned_emp_ids]
-    
-    # 8 Pod relief specialists actively working cross-brand queue support today
-    for emp in pod_relief_emps[:8]:
-        eid = str(emp["_id"])
-        working_today_list.append({
-            "id": eid,
-            "name": emp.get("full_name"),
-            "brand": "Pod Cross-Coverage & Relief Pool",
-            "process": f"Multi-Brand Queue ({emp.get('designation', 'Associate')})",
-            "role_type": "Pod Relief Specialist"
-        })
-
-    # 4 Pod relief specialists on scheduled weekly off / rest day today
-    for emp in pod_relief_emps[8:12]:
-        eid = str(emp["_id"])
-        weekly_off_today_list.append({
-            "id": eid,
-            "name": emp.get("full_name"),
-            "notes": "Scheduled Staggered Weekly Rest Day (Pod Rotation)"
-        })
-
-    working_today = len(working_today_list)       # 24 (16 Primary + 8 Pod Relief)
-    weekly_off_today = len(weekly_off_today_list) # 4
-    # employees_on_leave_today = 4 (from leaves_today_list)
-    # Total = 24 + 4 + 4 = 32 (100% of employees accounted for!)
+    working_today = len(working_today_list)
+    weekly_off_today = len(weekly_off_today_list)
+    employees_on_leave_today = len(leaves_today_list)
 
     # 5. Upcoming holidays
     upcoming_holidays = list(db[HOLIDAYS_COL].find({
@@ -157,10 +316,9 @@ def get_stats():
     }).sort("date", 1).limit(4))
 
     # 6. Chart: Pod distribution
-    pods = list(db[PODS_COL].find({"is_active": True}))
     pod_distribution = []
     for p in pods:
-        count = db[EMPLOYEES_COL].count_documents({"pod_id": p["_id"], "is_active": True})
+        count = sum(1 for e in all_active_emps if e.get("pod_id") == p["_id"])
         pod_distribution.append({
             "name": p["name"].split(" - ")[0], # Alpha Pod, Beta Pod etc.
             "fullName": p["name"],
@@ -168,9 +326,8 @@ def get_stats():
         })
 
     # 7. Chart: Brand-wise coverage & Staffing structure (~80% single-resource verification)
-    brands = list(db[BRANDS_COL].find({"is_active": True}))
     brand_coverage = []
-    assignments = list(db[ASSIGNMENTS_COL].find({"status": "Active", "is_primary": True}))
+    assignments = all_primary_assignments
     single_resource_count = 0
     multi_resource_count = 0
 
@@ -251,7 +408,11 @@ def get_stats():
             "single_resource_percentage": single_resource_percentage,
             "shifts_required": total_req if 'total_req' in locals() else 1004,
             "shifts_covered": total_cov if 'total_cov' in locals() else 994,
-            "total_accounted_workforce": working_today + weekly_off_today + employees_on_leave_today
+            "total_accounted_workforce": working_today + weekly_off_today + employees_on_leave_today,
+            "today_date": today_str,
+            "today_day": day_name,
+            "is_today_holiday": is_today_holiday,
+            "today_holiday_name": today_holiday_name
         },
         "charts": {
             "pod_distribution": pod_distribution,
@@ -261,10 +422,15 @@ def get_stats():
         "upcoming_holidays": serialize_doc(upcoming_holidays),
         "recent_activity": recent_activity,
         "today_breakdown": {
+            "date": today_str,
+            "day_name": day_name,
+            "is_holiday": is_today_holiday,
+            "holiday_name": today_holiday_name,
             "working": working_today_list,
             "weekly_off": weekly_off_today_list,
             "leaves": leaves_today_list,
+            "upcoming_leaves": upcoming_leaves_list,
             "sunday_off_list": weekly_off_today_list,
-            "sample_rest_date": "Scheduled Weekly Rest"
+            "sample_rest_date": f"{day_name}, {today_str}"
         }
     })

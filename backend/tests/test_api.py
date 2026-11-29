@@ -58,6 +58,48 @@ class TestApiEndpoints(unittest.TestCase):
         self.assertIn("stats", data)
         self.assertGreaterEqual(data["stats"]["total_employees"], 30)
         self.assertIn("pod_distribution", data["charts"])
+        self.assertEqual(
+            data["stats"]["working_today"]
+            + data["stats"]["weekly_off_today"]
+            + data["stats"]["employees_on_leave_today"],
+            data["stats"]["total_employees"],
+        )
+
+    def test_dashboard_24x7_daily_reconciliation(self):
+        # Verify Sunday, regular Monday, Saturday, leave day, public holiday, and ungenerated future month
+        for target_date in ["2026-11-29", "2026-11-30", "2026-12-05", "2026-12-15", "2026-12-25", "2027-02-15"]:
+            res = self.client.get(f"/api/dashboard/stats?month=2026-12&date={target_date}")
+            self.assertEqual(res.status_code, 200)
+            payload = res.get_json()
+            stats = payload["stats"]
+            breakdown = payload["today_breakdown"]
+
+            working_ids = [w["id"] for w in breakdown["working"]]
+            off_ids = [w["id"] for w in breakdown["weekly_off"]]
+            leave_ids = [w["id"] for w in breakdown["leaves"]]
+
+            # Exact sum & zero overlap across buckets
+            self.assertEqual(len(working_ids), stats["working_today"])
+            self.assertEqual(len(off_ids), stats["weekly_off_today"])
+            self.assertEqual(len(leave_ids), stats["employees_on_leave_today"])
+            self.assertEqual(
+                stats["working_today"] + stats["weekly_off_today"] + stats["employees_on_leave_today"],
+                stats["total_employees"],
+            )
+            self.assertEqual(stats["total_accounted_workforce"], stats["total_employees"])
+            all_ids = working_ids + off_ids + leave_ids
+            self.assertEqual(len(all_ids), len(set(all_ids)), f"Overlap detected on {target_date}")
+
+        # Verify Sunday (2026-11-29) has real scheduled weekly offs & different working count than Monday (2026-11-30)
+        sun = self.client.get("/api/dashboard/stats?date=2026-11-29").get_json()["stats"]
+        mon = self.client.get("/api/dashboard/stats?date=2026-11-30").get_json()["stats"]
+        self.assertGreater(sun["weekly_off_today"], 0)
+        self.assertGreater(mon["working_today"], sun["working_today"])
+
+        # Verify Public Holiday (2026-12-25) is detected and reflected in headcount
+        hol = self.client.get("/api/dashboard/stats?date=2026-12-25").get_json()["stats"]
+        self.assertTrue(hol["is_today_holiday"])
+        self.assertGreater(hol["weekly_off_today"], 0)
 
     def test_leave_creation_and_approval(self):
         # Fetch an employee
