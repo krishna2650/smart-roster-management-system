@@ -48,6 +48,7 @@ const ConflictCenter = () => {
   const [selectedConflict, setSelectedConflict] = useState(null);
   const [backupCandidates, setBackupCandidates] = useState([]);
   const [loadingBackups, setLoadingBackups] = useState(false);
+  const [assigningBackupId, setAssigningBackupId] = useState(null);
   const [successMsg, setSuccessMsg] = useState('');
 
   const fetchConflicts = async () => {
@@ -91,8 +92,9 @@ const ConflictCenter = () => {
   };
 
   const handleAssignBackup = async (candidate) => {
-    if (!selectedConflict) return;
+    if (!selectedConflict || assigningBackupId) return;
     try {
+      setAssigningBackupId(candidate.employee_id);
       // Find roster ID or derive from date (e.g. ROSTER-2026-12)
       const rosterId = selectedConflict.roster_id || `ROSTER-${selectedConflict.date.substring(0, 7)}`;
       await api.post(`/rosters/${rosterId}/reassign-backup`, {
@@ -108,6 +110,8 @@ const ConflictCenter = () => {
       setTimeout(() => setSuccessMsg(''), 5000);
     } catch (err) {
       alert("Error assigning backup: " + (err.response?.data?.error || err.message));
+    } finally {
+      setAssigningBackupId(null);
     }
   };
 
@@ -475,9 +479,10 @@ const ConflictCenter = () => {
                           <button
                             className="btn btn-sm btn-primary"
                             onClick={() => handleAssignBackup(cand)}
+                            disabled={assigningBackupId !== null}
                             style={{ backgroundColor: '#2563eb' }}
                           >
-                            Assign Relief
+                            {assigningBackupId === cand.employee_id ? 'Assigning...' : 'Assign Relief'}
                           </button>
                         </div>
                       </div>

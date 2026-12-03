@@ -35,7 +35,7 @@ const RosterManagement = () => {
   const [selectedConflict, setSelectedConflict] = useState(null);
   const [backupCandidates, setBackupCandidates] = useState([]);
   const [loadingBackups, setLoadingBackups] = useState(false);
-  const [assigningBackup, setAssigningBackup] = useState(false);
+  const [assigningBackupId, setAssigningBackupId] = useState(null);
 
   // Shift Swap Marketplace state
   const [showSwapModal, setShowSwapModal] = useState(false);
@@ -177,9 +177,9 @@ const RosterManagement = () => {
   };
 
   const handleAssignReliefBackup = async (candidate) => {
-    if (!selectedConflict || !rosterData) return;
+    if (!selectedConflict || !rosterData || assigningBackupId) return;
     try {
-      setAssigningBackup(true);
+      setAssigningBackupId(candidate.employee_id);
       await api.post(`/rosters/${rosterData.roster_id}/reassign-backup`, {
         date: selectedConflict.date,
         process_id: selectedConflict.process_id,
@@ -197,7 +197,7 @@ const RosterManagement = () => {
     } catch (err) {
       alert("Error assigning relief backup: " + (err.response?.data?.error || err.message));
     } finally {
-      setAssigningBackup(false);
+      setAssigningBackupId(null);
     }
   };
 
@@ -1381,10 +1381,10 @@ const RosterManagement = () => {
                           <button
                             className="btn btn-sm btn-primary"
                             onClick={() => handleAssignReliefBackup(cand)}
-                            disabled={assigningBackup}
+                            disabled={assigningBackupId !== null}
                             style={{ backgroundColor: '#2563eb' }}
                           >
-                            {assigningBackup ? 'Assigning...' : 'Assign Relief'}
+                            {assigningBackupId === cand.employee_id ? 'Assigning...' : 'Assign Relief'}
                           </button>
                         </div>
                       </div>
